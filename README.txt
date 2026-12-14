@@ -1,0 +1,1 @@
+GitHub 저장소 루트에 index.html 및 api/answer.js 업로드. Vercel Other, Root ./, Output 기본값. 환경변수 GEMINI_API_KEY 및 APP_ACCESS_CODE 필수. 배포 Ready 후 Vercel 주소에서 시작. 무료 프로젝트의 모델 지원 및 할당량 확인. 브라우저 음성 인식 지원 필요. 실제 기기 및 API 미검증. 기존 server.py는 필요 없음.
