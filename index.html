@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d12">
+<title>AI 면접 가이드</title>
+<style>
+:root{--bg:#0b0d12;--ink:#f2f4f8;--mute:#8a93a6;--line:#232838;--accent:#3d7bff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 18px;text-align:center;-webkit-tap-highlight-color:transparent;user-select:none}
+h1{font-size:22px;margin:0 0 28px;font-weight:700;letter-spacing:-.01em}
+#orb{width:168px;height:168px;border-radius:50%;background:#1a1f2c;border:2px solid var(--line);transition:background .3s,box-shadow .3s,transform .3s}
+body[data-s=speaking] #orb{background:#1f6f4a;box-shadow:0 0 60px #1f6f4a88;animation:pulse 1.2s ease-in-out infinite}
+body[data-s=listening] #orb{background:var(--accent);box-shadow:0 0 70px #3d7bff99;animation:pulse 1.8s ease-in-out infinite}
+body[data-s=thinking] #orb{background:#8a5cf6;box-shadow:0 0 50px #8a5cf688;animation:spin 1.4s linear infinite;border-style:dashed;border-color:#fff6}
+body[data-s=ended] #orb{background:#2a2a2a;box-shadow:none}
+@keyframes pulse{50%{transform:scale(1.07)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+#status{margin-top:26px;font-size:20px;font-weight:600;min-height:1.6em}
+#heard{margin-top:6px;color:var(--mute);min-height:1.6em;max-width:560px}
+#log{margin-top:18px;max-width:560px;width:100%;text-align:left;font-size:15px}
+#log p{margin:6px 0;padding:10px 12px;border-radius:10px;background:#141823}
+#log b{color:var(--mute);font-weight:500;margin-right:6px}
+#msg{margin-top:14px;color:#ff8a8a;font-size:15px;min-height:1.2em;max-width:560px}
+#overlay,#setup,#bye{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:14px;z-index:5}
+#overlay.on,#setup.on,#bye.on{display:flex}
+#overlay button{width:220px;height:220px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;font-weight:700}
+input{width:100%;max-width:420px;font-size:16px;padding:14px;border-radius:10px;border:1px solid var(--line);background:#141823;color:var(--ink)}
+.btn{min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-size:16px;font-weight:600}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--mute)}
+small{color:var(--mute);max-width:420px;font-size:13px;line-height:1.5}
+#gear{position:fixed;top:12px;right:12px;min-height:44px;padding:0 14px;font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-s="idle">
+<button id="gear" class="btn ghost" type="button">설정</button>
+<h1>AI 면접 가이드</h1>
+<div id="orb" aria-hidden="true"></div>
+<div id="status" role="status" aria-live="polite">준비 중</div>
+<div id="heard"></div>
+<div id="msg"></div>
+<div id="log"></div>
+
+<div id="overlay">
+  <button id="startBtn" type="button">탭하여 시작</button>
+  <small>폰 브라우저는 첫 소리를 내기 전에 한 번의 탭이 필요해요.</small>
+</div>
+
+<div id="setup">
+  <h1 style="margin:0">처음 설정</h1>
+  <input id="key" type="password" placeholder="Anthropic API 키 (sk-ant-...)" autocomplete="off">
+  <input id="model" type="text" placeholder="모델" value="claude-haiku-5-5">
+  <small>키는 이 기기의 브라우저에만 저장되고, 답변을 받을 때 Anthropic API로만 전송됩니다.</small>
+  <button id="saveBtn" class="btn" type="button">저장하고 시작</button>
+  <button id="clearBtn" class="btn ghost" type="button">저장된 키 삭제</button>
+</div>
+
+<div id="bye">
+  <h1 style="margin:0">종료되었습니다</h1>
+  <small>탭을 닫아도 됩니다.</small>
+  <button id="againBtn" class="btn ghost" type="button">다시 시작</button>
+</div>
+
+<script>
+{
+const WELCOME = 'AI 면접 가이드에 오신 것을 환영합니다.';
+const GOODBYE = 'AI 면접 가이드를 종료합니다.';
+const SYSTEM = [
+  "당신은 'AI 면접 가이드'입니다. 사용자는 디스플레이가 없는 스마트 안경을 쓰고 음성으로만 대화합니다.",
+  "모든 답변은 귀로 듣기 좋은 자연스러운 한국어 구어체로, 보통 2~4문장으로 짧게 말하세요.",
+  "마크다운, 목록 기호, 번호 매기기, 이모지, 괄호 속 부연, URL은 쓰지 마세요.",
+  "면접 준비, 예상 질문, 모의 면접 진행, 답변 피드백, 긴장 관리 등을 돕습니다.",
+  "모의 면접을 요청하면 한 번에 질문 하나만 하고 사용자의 답을 기다리세요."
+].join(' ');
+
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const store = {
+  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k) }catch(e){} }
+};
+
+let state = 'idle';
+let rec = null, koVoice = null, wakeLock = null, keepUtter = null;
+let history = [], failCount = 0, blocked = false;
+
+const LABEL = {idle:'탭하면 듣기 시작', speaking:'말하는 중', listening:'듣는 중… 말씀하세요', thinking:'생각하는 중', ended:'종료됨'};
+function setState(s){ state = s; document.body.dataset.s = s; $('status').textContent = LABEL[s] || s; }
+function showMsg(t){ $('msg').textContent = t || ''; }
+
+function pickVoice(){
+  const vs = speechSynthesis.getVoices();
+  koVoice = vs.find(v => /^ko/i.test(v.lang) && /google|yuna|siri/i.test(v.name)) || vs.find(v => /^ko/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function utter(text){
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ko-KR'; u.rate = 1.05;
+  if (koVoice) u.voice = koVoice;
+  keepUtter = u; // Chrome이 onend 전에 객체를 버리지 않도록 참조 유지
+  return u;
+}
+function speakOne(text){
+  return new Promise(res => {
+    const u = utter(text);
+    u.onend = () => res();
+    u.onerror = () => res();
+    speechSynthesis.speak(u);
+  });
+}
+async function speak(text){
+  setState('speaking');
+  const parts = text.match(/[^.!?。\n]+[.!?。]?/g) || [text];
+  for (const p of parts){
+    const t = p.trim();
+    if (t) await speakOne(t);
+    if (state !== 'speaking') break;
+  }
+}
+function clean(t){
+  return t.replace(/[*#_`>|~]/g,'').replace(/^\s*[-•]\s*/gm,'').replace(/\s+/g,' ').trim();
+}
+
+// 자동 재생 시도: 브라우저가 막으면 false
+function tryWelcome(){
+  return new Promise(res => {
+    let started = false, done = false;
+    const finish = v => { if (!done){ done = true; res(v); } };
+    const u = utter(WELCOME);
+    u.onstart = () => { started = true; setState('speaking'); };
+    u.onend = () => finish(started);
+    u.onerror = () => finish(false);
+    speechSynthesis.speak(u);
+    setTimeout(() => { if (!started){ speechSynthesis.cancel(); finish(false); } }, 2000);
+  });
+}
+
+async function requestWake(){
+  try{ if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state !== 'ended') requestWake();
+});
+
+function listen(){
+  if (state === 'ended') return;
+  if (!SR){ setState('idle'); showMsg('이 브라우저는 음성 인식을 지원하지 않아요. 안드로이드 Chrome에서 열어 주세요.'); return; }
+  blocked = false;
+  setState('listening');
+  $('heard').textContent = '';
+  const r = new SR();
+  rec = r;
+  r.lang = 'ko-KR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let finalText = '', hadError = false;
+  r.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const x = e.results[i];
+      if (x.isFinal) finalText += x[0].transcript; else interim += x[0].transcript;
+    }
+    $('heard').textContent = finalText + interim;
+  };
+  r.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    hadError = true;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      blocked = true;
+      showMsg('마이크 권한이 필요해요. 주소창의 권한 설정에서 마이크를 허용한 뒤 화면을 탭하세요.');
+    }
+  };
+  r.onend = () => {
+    if (rec === r) rec = null;
+    if (state !== 'listening') return;
+    const t = finalText.trim();
+    if (t){ failCount = 0; showMsg(''); handle(t); return; }
+    if (blocked){ setState('idle'); return; }
+    failCount = hadError ? failCount + 1 : 0;
+    if (failCount > 5){ setState('idle'); showMsg('음성 인식이 계속 끊겨요. 화면을 탭하면 다시 듣습니다.'); return; }
+    setTimeout(listen, hadError ? 800 : 200);
+  };
+  try{ r.start(); }catch(e){ setTimeout(listen, 600); }
+}
+
+function addLog(who, text){
+  const p = document.createElement('p');
+  const b = document.createElement('b'); b.textContent = who;
+  p.append(b, document.createTextNode(text));
+  const log = $('log');
+  log.prepend(p);
+  while (log.children.length > 4) log.lastChild.remove();
+}
+
+async function ask(){
+  const key = store.get('aig_key');
+  const model = store.get('aig_model') || 'claude-haiku-5-5';
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{
+      'content-type':'application/json',
+      'x-api-key': key,
+      'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'
+    },
+    body: JSON.stringify({ model, max_tokens: 500, system: SYSTEM, messages: history.slice(-20) })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || ('API 오류 ' + res.status));
+  return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join(' ').trim();
+}
+
+async function handle(text){
+  addLog('나', text);
+  if (/종\s*료/.test(text)){ await end(); return; }
+  setState('thinking');
+  history.push({role:'user', content:text});
+  try{
+    const ans = await ask();
+    history.push({role:'assistant', content:ans});
+    addLog('AI', ans);
+    await speak(clean(ans));
+  }catch(e){
+    history.pop();
+    showMsg(e.message);
+    await speak('죄송해요, 답변을 가져오지 못했어요. 다시 말씀해 주세요.');
+  }
+  if (state !== 'ended') listen();
+}
+
+async function end(){
+  if (rec){ const r = rec; rec = null; try{ r.abort(); }catch(e){} }
+  await speak(GOODBYE);
+  setState('ended');
+  speechSynthesis.cancel();
+  try{ if (wakeLock) await wakeLock.release(); }catch(e){}
+  wakeLock = null;
+  $('bye').classList.add('on');
+  try{ window.close(); }catch(e){}
+}
+
+async function begin(fromTap){
+  $('overlay').classList.remove('on');
+  $('bye').classList.remove('on');
+  history = []; failCount = 0;
+  requestWake();
+  if (fromTap){ await speak(WELCOME); listen(); return; }
+  const ok = await tryWelcome();
+  if (ok) listen();
+  else { setState('idle'); $('overlay').classList.add('on'); }
+}
+
+// 화면 탭: 말하는 중이면 끊고 듣기, 멈춰 있으면 듣기 시작
+document.body.addEventListener('click', e => {
+  if (e.target.closest('button,input,#setup,#overlay,#bye')) return;
+  if (state === 'speaking'){ setState('idle'); speechSynthesis.cancel(); setTimeout(listen, 150); }
+  else if (state === 'idle'){ showMsg(''); listen(); }
+});
+
+$('startBtn').addEventListener('click', () => begin(true));
+$('againBtn').addEventListener('click', () => begin(true));
+$('gear').addEventListener('click', () => {
+  $('key').value = store.get('aig_key') || '';
+  $('model').value = store.get('aig_model') || 'claude-haiku-5-5';
+  $('setup').classList.add('on');
+});
+$('saveBtn').addEventListener('click', () => {
+  const k = $('key').value.trim();
+  if (!k){ $('key').focus(); return; }
+  store.set('aig_key', k);
+  store.set('aig_model', $('model').value.trim() || 'claude-haiku-5-5');
+  $('setup').classList.remove('on');
+  if (state === 'idle' || state === 'ended') begin(true);
+});
+$('clearBtn').addEventListener('click', () => { store.del('aig_key'); $('key').value = ''; });
+
+if (!store.get('aig_key')){ setState('idle'); $('setup').classList.add('on'); }
+else begin(false);
+}
+</script>
+</body>
+</html>
